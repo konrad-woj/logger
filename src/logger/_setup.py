@@ -5,8 +5,7 @@ import os
 from typing import Literal
 
 import structlog
-from structlog.stdlib import BoundLogger
-from structlog.types import Processor
+from structlog.types import FilteringBoundLogger, Processor
 
 LogProvider = Literal["generic", "gcp", "aws", "azure"]
 
@@ -80,13 +79,13 @@ def configure_logging(provider: LogProvider | None = None, use_azure: bool = Fal
         configure_azure_monitor()
 
 
-def get_logger(name: str) -> BoundLogger:
-    """Return a structlog BoundLogger bound to *name*.
+def get_logger(name: str) -> FilteringBoundLogger:
+    """Return a structlog logger bound to *name*.
 
     Args:
         name: Logger name — pass ``__name__`` from the calling module.
 
     Returns:
-        A structlog ``BoundLogger`` instance.
+        A logger matching the ``make_filtering_bound_logger`` wrapper class configured above.
     """
     return structlog.get_logger(name)  # type: ignore[return-value]

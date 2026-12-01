@@ -12,15 +12,28 @@ from _azure_test_utils import reset_azure_module_state
 
 from logger import configure_logging, get_logger
 
+_LOGGING_ENV_VARS = (
+    "LOG_ENV",
+    "LOG_LEVEL",
+    "LOG_PROVIDER",
+    "APPLICATIONINSIGHTS_CONNECTION_STRING",
+    "OTEL_SDK_DISABLED",
+)
+
 
 @pytest.fixture(autouse=True)
-def reset_structlog() -> Iterator[None]:
-    """Reset structlog configuration and context between tests."""
+def reset_logging_state(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Isolate each test from the shell env and from logging state left by other tests."""
+    for env_var in _LOGGING_ENV_VARS:
+        monkeypatch.delenv(env_var, raising=False)
+    root_level = logging.getLogger().level
     structlog.reset_defaults()
     structlog.contextvars.clear_contextvars()
     reset_azure_module_state()
     yield
+    structlog.reset_defaults()
     reset_azure_module_state()
+    logging.getLogger().setLevel(root_level)
 
 
 def test_configure_dev_uses_console_renderer(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -37,11 +50,16 @@ def test_configure_prod_uses_json_renderer(monkeypatch: pytest.MonkeyPatch) -> N
     assert structlog.processors.JSONRenderer in renderer_types
 
 
-def test_configure_includes_merge_contextvars(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("LOG_ENV", raising=False)
+def test_merge_contextvars_is_first_processor() -> None:
+    """Bound context must be merged before any other processor sees the event dict."""
     configure_logging()
-    processor_fns = list(structlog.get_config()["processors"])
-    assert structlog.contextvars.merge_contextvars in processor_fns
+    assert structlog.get_config()["processors"][0] is structlog.contextvars.merge_contextvars
+
+
+def test_configure_prod_chain_includes_dict_tracebacks(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("LOG_ENV", "production")
+    configure_logging()
+    assert structlog.processors.dict_tracebacks in structlog.get_config()["processors"]
 
 
 def test_log_level_env_respected(monkeypatch: pytest.MonkeyPatch) -> None:
