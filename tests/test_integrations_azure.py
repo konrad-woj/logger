@@ -99,7 +99,7 @@ def test_configure_azure_monitor_real_sdk_attaches_handler() -> None:
         configure_azure_monitor(connection_string="InstrumentationKey=00000000-0000-0000-0000-000000000000")
         handlers = logging.getLogger().handlers
         assert any(type(h).__name__ == "LoggingHandler" for h in handlers), handlers
-        print("OK")
+        print("OK", flush=True)  # os._exit skips the stdout flush
         os._exit(0)
     """)
     result = subprocess.run(
